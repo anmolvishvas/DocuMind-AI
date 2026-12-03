@@ -62,6 +62,16 @@ class Settings(BaseSettings):
         default=64, ge=1, le=64, description="Chunks per embedding request (max 64)."
     )
     chat_model: str = Field(default="gpt-4o-mini", min_length=1)
+    max_prompt_tokens: int = Field(
+        default=8000,
+        gt=0,
+        le=128_000,
+        description=(
+            "Hard cap on tokens in the prompt sent to the chat model (system + context + "
+            "question), separate from the completion length. Retrieved chunks are dropped, "
+            "lowest-ranked first, until the prompt fits."
+        ),
+    )
 
     # --- Retrieval & ingestion ----------------------------------------
     retrieval_top_k: int = Field(default=5, ge=1, le=50)
