@@ -1,5 +1,6 @@
 """FastAPI application entrypoint."""
 
+import asyncio
 import json
 import logging
 import re
@@ -17,6 +18,7 @@ from app.api.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.database import dispose_engine
 from app.core.exceptions import DocuMindException
+from app.core.llm import close_openai_client
 from app.core.logging import (
     CORRELATION_ID_HEADER,
     configure_logging,
@@ -25,6 +27,7 @@ from app.core.logging import (
     reset_correlation_id,
     set_correlation_id,
 )
+from app.rag.tokens import warm_up_tokenizer
 
 logger = logging.getLogger(__name__)
 
@@ -119,15 +122,29 @@ async def _validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(body, 422)
 
 
+async def _warm_up_tokenizer() -> None:
+    """Load the prompt tokenizer now so the first chat request does not pay for it.
+
+    Best effort: a failure is logged, and chat requests then fail with TOKENIZER_UNAVAILABLE
+    (they never send an unchecked prompt).
+    """
+    try:
+        await asyncio.to_thread(warm_up_tokenizer)
+    except Exception:
+        logger.exception("tokenizer warm-up failed")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # Startup: fail fast on invalid configuration (raises ConfigurationError).
     settings = get_settings()
     configure_logging(settings.log_level)
     logger.info("application starting", extra={"environment": settings.environment})
+    await _warm_up_tokenizer()
     try:
         yield
     finally:
+        await close_openai_client()
         await dispose_engine()
         logger.info("application stopped")
 
