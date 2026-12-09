@@ -93,6 +93,8 @@ def test_missing_required_settings_listed_by_name() -> None:
         ("DB_POOL_SIZE", "many"),
         ("SIMILARITY_THRESHOLD", "1.5"),
         ("MAX_UPLOAD_SIZE_MB", "21"),
+        ("EMBEDDING_BATCH_SIZE", "0"),
+        ("EMBEDDING_BATCH_SIZE", "65"),
         ("ENVIRONMENT", "staging"),
     ],
 )

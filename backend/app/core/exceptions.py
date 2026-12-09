@@ -94,3 +94,62 @@ class EmbeddingRateLimitError(EmbeddingError):
 
     def __init__(self, message: str, code: str = "EMBEDDING_RATE_LIMITED") -> None:
         super().__init__(message, code)
+
+
+class LLMError(DocuMindException):
+    """Raised when a chat completion fails: provider error, bad configuration or bad response.
+
+    The provider's own error is chained, never copied into the message.
+    """
+
+    status_code = 502
+
+    def __init__(self, message: str, code: str = "LLM_ERROR") -> None:
+        super().__init__(message, code)
+
+
+class LLMRateLimitError(LLMError):
+    """Raised when the chat provider rate limits the request or the quota is exhausted."""
+
+    status_code = 503
+
+    def __init__(self, message: str, code: str = "LLM_RATE_LIMITED") -> None:
+        super().__init__(message, code)
+
+
+class LLMUnavailableError(LLMError):
+    """Raised when the chat provider cannot be reached (connection failure or timeout)."""
+
+    status_code = 503
+
+    def __init__(self, message: str, code: str = "LLM_UNAVAILABLE") -> None:
+        super().__init__(message, code)
+
+
+class ProjectNotFoundError(DocuMindException):
+    """Raised when a referenced project does not exist."""
+
+    status_code = 404
+
+    def __init__(
+        self, message: str = "Project not found.", code: str = "PROJECT_NOT_FOUND"
+    ) -> None:
+        super().__init__(message, code)
+
+
+class PromptTooLargeError(DocuMindException):
+    """Raised when the prompt cannot be made to fit the configured token budget."""
+
+    status_code = 422
+
+    def __init__(self, message: str, code: str = "PROMPT_TOO_LARGE") -> None:
+        super().__init__(message, code)
+
+
+class TokenizerError(DocuMindException):
+    """Raised when no tokenizer is available for the chat model, so prompts cannot be sized."""
+
+    status_code = 500
+
+    def __init__(self, message: str, code: str = "TOKENIZER_UNAVAILABLE") -> None:
+        super().__init__(message, code)

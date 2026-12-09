@@ -61,8 +61,22 @@ class CorrelationIdFilter(logging.Filter):
         return True
 
 
+# Usage counters contain "token" but are not credentials (TASK-402 logs them).
+_SAFE_KEYS = frozenset(
+    {
+        "prompt_tokens",
+        "completion_tokens",
+        "total_tokens",
+        "counted_prompt_tokens",
+        "max_prompt_tokens",
+    }
+)
+
+
 def _is_sensitive(key: str) -> bool:
     lowered = key.lower()
+    if lowered in _SAFE_KEYS:
+        return False
     return any(part in lowered for part in _SENSITIVE_KEY_PARTS)
 
 
