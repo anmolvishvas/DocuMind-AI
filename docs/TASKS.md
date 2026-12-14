@@ -184,21 +184,21 @@ This implementation roadmap decomposes the development of **DocuMind AI** into s
 
 ## Phase 5: Model Context Protocol (MCP) Server Suite
 
-- [ ] **TASK-501: MCP Server Initialization & stdio/SSE Transports**
+- [x] **TASK-501: MCP Server Initialization & stdio/SSE Transports**
   - **Description:** Implement `backend/app/mcp/server.py` using the official Python MCP SDK (`mcp`). Initialize server capabilities and expose stdio transport for IDE integration.
   - **Dependencies:** TASK-304, TASK-204.
   - **Files & Modules:** `backend/app/mcp/server.py`.
   - **Acceptance Criteria:** MCP server initializes, passes protocol handshake with Claude Desktop / Cursor, and lists registered tools.
   - **Corresponding Tests:** `tests/integration/test_mcp_handshake.py`.
 
-- [ ] **TASK-502: Core Documentation Search & Listing Tools**
+- [x] **TASK-502: Core Documentation Search & Listing Tools**
   - **Description:** Register `search_api_docs`, `list_api_endpoints`, and `get_endpoint_details` MCP tools in `backend/app/mcp/tools.py`.
   - **Dependencies:** TASK-501.
   - **Files & Modules:** `backend/app/mcp/tools.py`, `backend/app/schemas/mcp.py`.
   - **Acceptance Criteria:** Tools validate input parameters with Pydantic and return structured JSON summaries.
   - **Corresponding Tests:** `tests/integration/test_mcp_search_tools.py`.
 
-- [ ] **TASK-503: Schema Extraction, Code Generation & Error Analysis Tools**
+- [x] **TASK-503: Schema Extraction, Code Generation & Error Analysis Tools**
   - **Description:** Register `get_request_schema`, `get_response_schema`, `generate_code_example`, and `explain_api_error` MCP tools.
   - **Dependencies:** TASK-502, TASK-404.
   - **Files & Modules:** `backend/app/mcp/tools.py`.

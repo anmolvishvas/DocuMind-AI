@@ -24,6 +24,24 @@ class EndpointNotFoundError(DocuMindException):
     status_code = 404
 
 
+class ResponseNotDocumentedError(DocuMindException):
+    """Raised when an endpoint documents no response for the requested status code.
+
+    ``documented`` lists the status codes the endpoint does document (as declared).
+    """
+
+    status_code = 404
+
+    def __init__(
+        self,
+        message: str,
+        documented: tuple[str, ...] = (),
+        code: str = "STATUS_CODE_NOT_DOCUMENTED",
+    ) -> None:
+        super().__init__(message, code)
+        self.documented = documented
+
+
 class DocumentNotFoundError(DocuMindException):
     """Raised when a referenced document does not exist."""
 
