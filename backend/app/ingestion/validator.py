@@ -13,6 +13,7 @@ Security notes:
 """
 
 import codecs
+import hashlib
 import logging
 import uuid
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -83,6 +84,7 @@ class StagedFile(BaseModel):
     mime_type: str = Field(description="Canonical MIME type derived from the extension.")
     size_bytes: int = Field(ge=1, description="Number of bytes received and stored.")
     staged_path: Path = Field(description="Absolute path of the staged file (internal use only).")
+    content_hash: str = Field(description="SHA-256 (hex) of the stored bytes.")
 
 
 def sanitize_filename(filename: str | None) -> str:
@@ -166,7 +168,7 @@ class UploadValidator:
         mime_type = validate_mime_type(extension, content_type)
 
         await aiofiles.os.makedirs(self._storage_dir, exist_ok=True)
-        staged_path, size = await self._stream_to_disk(file, extension)
+        staged_path, size, content_hash = await self._stream_to_disk(file, extension)
         return StagedFile(
             original_filename=display_name,
             stored_filename=staged_path.name,
@@ -174,12 +176,16 @@ class UploadValidator:
             mime_type=mime_type,
             size_bytes=size,
             staged_path=staged_path,
+            content_hash=content_hash,
         )
 
-    async def _stream_to_disk(self, file: SupportsAsyncRead, extension: str) -> tuple[Path, int]:
-        """Write the upload chunk by chunk, validating as we go. Returns (path, size)."""
+    async def _stream_to_disk(
+        self, file: SupportsAsyncRead, extension: str
+    ) -> tuple[Path, int, str]:
+        """Write the upload chunk by chunk, validating as we go. Returns (path, size, sha256)."""
         staged_path = await self._reserve_path(extension)
         size = 0
+        digest = hashlib.sha256()
         is_text = extension != ".pdf"
         decoder = codecs.getincrementaldecoder("utf-8")()
         try:
@@ -193,6 +199,7 @@ class UploadValidator:
                         raise FileTooLargeError(f"File exceeds the maximum size of {limit_mb} MB.")
                     if is_text:
                         _validate_text_chunk(chunk, decoder)
+                    digest.update(chunk)
                     await handle.write(chunk)
             if size == 0:
                 raise InvalidUploadError("File is empty.", "EMPTY_FILE")
@@ -202,7 +209,7 @@ class UploadValidator:
             # BaseException so cancellation also removes the partial file; always re-raised.
             await self._discard(staged_path)
             raise
-        return staged_path, size
+        return staged_path, size, digest.hexdigest()
 
     async def _reserve_path(self, extension: str) -> Path:
         """Atomically create an empty UUID-named file (never overwrites an existing one)."""

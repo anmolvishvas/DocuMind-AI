@@ -163,8 +163,12 @@ class OpenAIEmbeddingService:
         if not isinstance(items, list) or len(items) != expected:
             raise _invalid_response(f"expected {expected} embeddings")
         ordered: list[Embedding | None] = [None] * expected
-        for item in items:
+        for position, item in enumerate(items):
             index: object = getattr(item, "index", None)
+            if index is None and position == 0:
+                # Gemini's OpenAI-compatible endpoint drops ``"index": 0`` (a proto3 default).
+                # Only the first item may omit it; a later omission is still rejected below.
+                index = 0
             vector: object = getattr(item, "embedding", None)
             if (
                 not isinstance(index, int)
@@ -191,8 +195,14 @@ def create_embedding_service(settings: Settings | None = None) -> OpenAIEmbeddin
     The SDK's retries are disabled because this module owns 429 handling.
     """
     settings = settings or get_settings()
+    api_key = settings.llm_api_key
+    if api_key is None:  # unreachable: Settings validates it; keeps the type honest
+        raise EmbeddingError(
+            "no API key configured for the selected provider", "INVALID_EMBEDDING_CONFIG"
+        )
     client = AsyncOpenAI(
-        api_key=settings.openai_api_key.get_secret_value(),
+        api_key=api_key.get_secret_value(),
+        base_url=settings.llm_base_url,
         timeout=settings.openai_timeout,
         max_retries=0,
     )

@@ -1,4 +1,7 @@
-"""Streaming chat completions through OpenAI (TASK-402).
+"""Streaming chat completions through OpenAI or Gemini (TASK-402).
+
+Gemini is reached through Google's OpenAI-compatible endpoint, so the same OpenAI SDK client
+serves both providers; ``LLM_PROVIDER`` only changes its key, base URL and model names.
 
 One :class:`AsyncOpenAI` client is created per process (connection pooling matters for
 time-to-first-token) and shared by chat and embeddings. It is built with ``max_retries=0``
@@ -16,7 +19,8 @@ from functools import lru_cache
 from typing import Protocol
 
 import openai
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, Omit
+from openai.types.chat import ChatCompletionStreamOptionsParam
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import LLMError, LLMRateLimitError, LLMUnavailableError
@@ -48,14 +52,27 @@ class LLMService(Protocol):
 class OpenAILLMService:
     """:class:`LLMService` backed by OpenAI streaming chat completions."""
 
-    def __init__(self, client: AsyncOpenAI, *, model: str, temperature: float = 0.0) -> None:
-        """Raise :class:`LLMError` if ``model`` is not one of :data:`SUPPORTED_MODELS`."""
-        if model not in SUPPORTED_MODELS:
+    def __init__(
+        self,
+        client: AsyncOpenAI,
+        *,
+        model: str,
+        temperature: float = 0.0,
+        restrict_models: bool = True,
+        request_usage: bool = True,
+    ) -> None:
+        """Raise :class:`LLMError` if ``model`` is not one of :data:`SUPPORTED_MODELS`.
+
+        ``restrict_models=False`` (Gemini) accepts any model name. ``request_usage=False`` does
+        not send ``stream_options``; usage is then simply not reported.
+        """
+        if restrict_models and model not in SUPPORTED_MODELS:
             msg = f"unsupported chat model; expected one of {sorted(SUPPORTED_MODELS)}"
             raise LLMError(msg, "INVALID_LLM_CONFIG")
         self._client = client
         self._model = model
         self._temperature = temperature
+        self._request_usage = request_usage
 
     async def stream_chat(self, system: str, user: str) -> AsyncGenerator[str | TokenUsage, None]:
         """Stream the completion.
@@ -69,6 +86,9 @@ class OpenAILLMService:
             LLMUnavailableError: connection failure or timeout.
             LLMError: any other provider error.
         """
+        options: ChatCompletionStreamOptionsParam | Omit = (
+            {"include_usage": True} if self._request_usage else openai.omit
+        )
         try:
             stream = await self._client.chat.completions.create(
                 model=self._model,
@@ -78,7 +98,7 @@ class OpenAILLMService:
                 ],
                 temperature=self._temperature,
                 stream=True,
-                stream_options={"include_usage": True},
+                stream_options=options,
             )
             try:
                 async for chunk in stream:
@@ -133,10 +153,18 @@ def _translate(exc: openai.APIError) -> LLMError:
 
 @lru_cache(maxsize=1)
 def get_openai_client() -> AsyncOpenAI:
-    """The process-wide client, shared by chat and embeddings (closed at shutdown)."""
+    """The process-wide SDK client, shared by chat and embeddings (closed at shutdown).
+
+    Despite the name it serves the selected provider: with ``LLM_PROVIDER=gemini`` it carries the
+    Gemini key and points at Gemini's OpenAI-compatible endpoint.
+    """
     settings = get_settings()
+    api_key = settings.llm_api_key
+    if api_key is None:  # unreachable: Settings validates it; keeps the type honest
+        raise LLMError("no API key configured for the selected provider", "INVALID_LLM_CONFIG")
     return AsyncOpenAI(
-        api_key=settings.openai_api_key.get_secret_value(),
+        api_key=api_key.get_secret_value(),
+        base_url=settings.llm_base_url,
         timeout=settings.openai_timeout,
         max_retries=0,
     )
@@ -145,7 +173,14 @@ def get_openai_client() -> AsyncOpenAI:
 def create_llm_service(settings: Settings | None = None) -> OpenAILLMService:
     """Build the service on the shared client, with the model from settings."""
     settings = settings or get_settings()
-    return OpenAILLMService(get_openai_client(), model=settings.chat_model)
+    is_gemini = settings.llm_provider == "gemini"
+    return OpenAILLMService(
+        get_openai_client(),
+        model=settings.chat_model,
+        restrict_models=not is_gemini,
+        # Usage is optional ("if reported"); Gemini's compatibility layer is not asked for it.
+        request_usage=not is_gemini,
+    )
 
 
 @lru_cache(maxsize=1)
