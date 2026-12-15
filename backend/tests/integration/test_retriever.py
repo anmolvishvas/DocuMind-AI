@@ -26,6 +26,7 @@ from .test_pgvector_indexing import (  # noqa: F401  (fixtures are used by name)
     _row,
     _seed_document,
     db,
+    pg_db,
     requires_postgres,
 )
 
@@ -83,7 +84,9 @@ def _retriever(session: Any = None, **kwargs: Any) -> VectorRetriever:
 async def test_query_filters_by_project_in_sql_before_limit_and_uses_cosine_distance() -> None:
     session = CapturingSession()
 
-    assert await _retriever(session).retrieve_by_embedding("proj-1", QUERY, top_k=3) == []
+    # Explicit threshold: the default depends on LLM_PROVIDER in the developer's .env.
+    retriever = _retriever(session, similarity_threshold=0.70)
+    assert await retriever.retrieve_by_embedding("proj-1", QUERY, top_k=3) == []
 
     compiled = session.statement.compile(dialect=postgresql.dialect())  # type: ignore[no-untyped-call]
     sql = " ".join(str(compiled).split())

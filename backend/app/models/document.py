@@ -23,6 +23,7 @@ class DocumentFileType(StrEnum):
     OPENAPI_YAML = "openapi_yaml"
     PDF = "pdf"
     MARKDOWN = "markdown"
+    TEXT = "text"  # plain ``.txt``: narrative text without Markdown semantics
 
 
 class DocumentStatus(StrEnum):
@@ -65,6 +66,9 @@ class Document(Base):
         _enum_column(DocumentFileType), nullable=False
     )
     storage_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    # SHA-256 of the uploaded bytes; lets a project refuse the same file under another name.
+    # NULL for documents uploaded before this column existed.
+    content_hash: Mapped[str | None] = mapped_column(String(64), index=True)
     status: Mapped[DocumentStatus] = mapped_column(
         _enum_column(DocumentStatus),
         nullable=False,

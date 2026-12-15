@@ -52,3 +52,19 @@ class ChatDone(BaseModel):
     done: Literal[True] = True
     usage: TokenUsagePayload | None = None
     citations: list[Citation] = Field(default_factory=list)
+
+
+class ChunkSource(BaseModel):
+    """The stored chunk a :class:`Citation` points at, for the citation source drawer.
+
+    Metadata comes from the chunk's own envelope, exactly as :class:`Citation` does.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    chunk_id: str
+    document_id: str
+    document_filename: str
+    http_method: str | None = None
+    route_path: str | None = None
+    content: str = Field(description="The exact stored chunk text.")

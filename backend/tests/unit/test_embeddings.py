@@ -390,6 +390,45 @@ async def test_non_finite_values_are_rejected(sleeper: SleepRecorder) -> None:
     assert exc.value.code == "INVALID_EMBEDDING_RESPONSE"
 
 
+async def test_gemini_style_response_without_index_zero_is_accepted(
+    sleeper: SleepRecorder,
+) -> None:
+    """Gemini's OpenAI-compatible endpoint omits ``"index": 0`` (a proto3 default)."""
+    first = {"object": "embedding", "embedding": [0.5] * DIMS}
+    fake = FakeOpenAI(_respond({"data": [first, _item(1, [0.25] * DIMS)]}))
+
+    vectors = await make_service(fake, sleeper).embed_texts(["a", "b"])
+
+    assert [v[0] for v in vectors] == [0.5, 0.25]
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        pytest.param(
+            [_item(0, GOOD), {"object": "embedding", "embedding": GOOD}], id="later-missing"
+        ),
+        pytest.param(
+            [
+                {"object": "embedding", "embedding": GOOD},
+                {"object": "embedding", "embedding": GOOD},
+            ],
+            id="both-missing",
+        ),
+        pytest.param(
+            [{"object": "embedding", "embedding": GOOD}, _item(0, GOOD)], id="duplicate-zero"
+        ),
+    ],
+)
+async def test_missing_index_is_only_tolerated_for_the_first_item(
+    sleeper: SleepRecorder, items: list[dict[str, Any]]
+) -> None:
+    fake = FakeOpenAI(_respond({"data": items}))
+    with pytest.raises(EmbeddingError) as exc:
+        await make_service(fake, sleeper).embed_texts(["a", "b"])
+    assert exc.value.code == "INVALID_EMBEDDING_RESPONSE"
+
+
 async def test_integer_components_are_converted_to_float(sleeper: SleepRecorder) -> None:
     fake = FakeOpenAI(_respond({"data": [_item(0, [1] * DIMS)]}))
     vectors = await make_service(fake, sleeper).embed_texts(["a"])

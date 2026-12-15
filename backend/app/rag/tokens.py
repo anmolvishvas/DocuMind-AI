@@ -56,6 +56,10 @@ def encoding_name(model: str) -> str:
     Raises:
         TokenizerError: ``model`` is not a supported chat model or tiktoken has no mapping.
     """
+    if model.startswith("gemini"):
+        # Gemini's tokenizer is not available offline. ``o200k_base`` is a close approximation
+        # and only sizes the prompt *budget* (8k by default, far below Gemini's context window).
+        return "o200k_base"
     if model not in SUPPORTED_MODELS:
         msg = f"no tokenizer for model {model!r}; expected one of {sorted(SUPPORTED_MODELS)}"
         raise TokenizerError(msg, "UNSUPPORTED_TOKENIZER_MODEL")

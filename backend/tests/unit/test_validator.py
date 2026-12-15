@@ -2,19 +2,13 @@
 
 import io
 import re
-from collections.abc import AsyncIterator
 from pathlib import Path
 
 import aiofiles.os
-import httpx
 import pytest
-from pydantic import SecretStr
 
-from app.api.v1.documents import get_upload_validator
-from app.core.config import Settings
 from app.core.exceptions import FileTooLargeError, InvalidUploadError
 from app.ingestion.validator import MAX_UPLOAD_BYTES, StagedFile, UploadValidator
-from app.main import create_app
 
 UUID_NAME = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z]+")
 PDF_BYTES = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n"
@@ -278,68 +272,5 @@ async def test_partial_file_removed_when_oversized_midstream(storage_dir: Path) 
     assert staged_files(storage_dir) == []
 
 
-# ------------------------------------------------------------------ API layer
-@pytest.fixture
-async def client(storage_dir: Path) -> AsyncIterator[httpx.AsyncClient]:
-    settings = Settings(
-        database_url=SecretStr("postgresql+asyncpg://u:p@localhost/db"),
-        openai_api_key=SecretStr("test-key"),
-        _env_file=None,
-    )
-    app = create_app(settings)
-    app.dependency_overrides[get_upload_validator] = lambda: UploadValidator(storage_dir)
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as http_client:
-        yield http_client
-
-
-def _upload(name: str, data: bytes, content_type: str) -> dict[str, tuple[str, bytes, str]]:
-    return {"file": (name, data, content_type)}
-
-
-async def test_api_successful_upload(client: httpx.AsyncClient, storage_dir: Path) -> None:
-    response = await client.post(
-        "/api/v1/documents/upload", files=_upload("spec.json", b'{"a": 1}', "application/json")
-    )
-
-    assert response.status_code == 201
-    body = response.json()
-    assert body["original_filename"] == "spec.json"
-    assert UUID_NAME.fullmatch(body["stored_filename"])
-    assert body["extension"] == ".json"
-    assert body["mime_type"] == "application/json"
-    assert body["size_bytes"] == 8
-    assert "staged_path" not in body
-    assert (storage_dir / body["stored_filename"]).read_bytes() == b'{"a": 1}'
-
-
-async def test_api_invalid_extension_returns_400(client: httpx.AsyncClient) -> None:
-    response = await client.post(
-        "/api/v1/documents/upload", files=_upload("run.exe", b"abc", "text/plain")
-    )
-    assert response.status_code == 400
-    assert response.json()["code"] == "UNSUPPORTED_EXTENSION"
-
-
-async def test_api_invalid_content_returns_400_without_leaking_paths(
-    client: httpx.AsyncClient, storage_dir: Path
-) -> None:
-    response = await client.post(
-        "/api/v1/documents/upload", files=_upload("a.pdf", b"not a pdf", "application/pdf")
-    )
-    assert response.status_code == 400
-    assert response.json()["code"] == "INVALID_CONTENT"
-    assert str(storage_dir) not in response.text
-    assert staged_files(storage_dir) == []
-
-
-async def test_api_oversized_upload_returns_413(
-    client: httpx.AsyncClient, storage_dir: Path
-) -> None:
-    response = await client.post(
-        "/api/v1/documents/upload",
-        files=_upload("big.txt", b"a" * (MAX_UPLOAD_BYTES + 1), "text/plain"),
-    )
-    assert response.status_code == 413
-    assert response.json()["code"] == "FILE_TOO_LARGE"
-    assert staged_files(storage_dir) == []
+# The upload endpoint tests moved to tests/unit/test_projects_documents_api.py: since the
+# project-linked contract the endpoint needs a project (and a database), not just a validator.

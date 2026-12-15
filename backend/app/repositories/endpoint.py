@@ -8,7 +8,7 @@ rollback happens, so let the error propagate.
 
 import logging
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
@@ -93,6 +93,21 @@ class EndpointRepository:
             extra={"document_id": document_id, "endpoint_count": len(rows)},
         )
         return rows
+
+    async def delete_for_document(self, document_id: str) -> None:
+        """Remove every endpoint of a document (so re-ingestion never duplicates them).
+
+        Chunks that point at a deleted endpoint go with it (ON DELETE CASCADE). The caller's
+        transaction is not committed.
+
+        Raises:
+            PersistenceError: the database rejected the write.
+        """
+        try:
+            await self._session.execute(delete(Endpoint).where(Endpoint.document_id == document_id))
+        except SQLAlchemyError as exc:
+            logger.exception("failed to delete endpoints", extra={"document_id": document_id})
+            raise PersistenceError("Failed to replace endpoints.") from exc
 
     async def list_for_project(
         self,
